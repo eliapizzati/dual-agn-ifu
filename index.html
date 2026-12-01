@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dual AGN — Interactive IFU Viewer</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body><main>
+<div id="dual-ifu">
+  <h2>Click the IFU image → read that pixel’s spectrum</h2>
+  <div class="text-small text-muted d-note">Idealized, noise-free Hα model at z = 5 · Gaussian PSF FWHM 0.20″ · R = 2700 · 0.05″ reconstructed sampling · central 1.25″ crop</div>
+  <div class="viz-controls">
+    <label class="form-label">Spectral configuration<select id="d-preset" class="form-select"><option value="ideal">Idealized dual AGN — separated in velocity</option><option value="ubler">Übler-like — broad A + narrower B</option><option value="same">Identical-profile starting point</option></select></label>
+    <div id="d-widths" class="text-small"></div>
+  </div>
+  <div class="d-parameters">
+    <label class="form-label">Sky separation <output id="d-sep-value"></output><input id="d-sep" class="form-range" type="range" min="0" max="0.35" step="0.005" value="0.12"></label>
+    <label class="form-label">Velocity offset B − A <output id="d-dv-value"></output><input id="d-dv" class="form-range" type="range" min="0" max="1800" step="2" value="1200"></label>
+    <label class="form-label">Integrated line flux B / A <output id="d-ratio-value"></output><input id="d-ratio" class="form-range" type="range" min="0.05" max="2" step="0.005" value="0.7"></label>
+  </div>
+  <div class="d-key text-small"><span><i class="d-a"></i>AGN A · solid</span><span><i class="d-b"></i>AGN B · dashed</span><span><i class="d-sum"></i>A + B · what the instrument receives</span></div>
+  <div class="d-main">
+    <section>
+      <h3>Select a point on the sky</h3>
+      <label class="form-label">Image<select id="d-image" class="form-select"><option value="integrated">Full Hα line image</option><option value="channel">Selected wavelength channel</option></select></label>
+      <svg id="d-map-sum" class="cursor-interaction" role="img" aria-label="Interactive IFU sky image. Click any spatial pixel to plot its spectrum beside the image."></svg>
+      <div class="viz-controls">
+        <label class="form-label">Selected x (arcsec)<input id="d-x" class="form-control" type="number" min="-0.6" max="0.6" step="0.05" value="-0.05"></label>
+        <label class="form-label">Selected y (arcsec)<input id="d-y" class="form-control" type="number" min="-0.6" max="0.6" step="0.05" value="0"></label>
+      </div>
+    </section>
+    <section>
+      <h3>Spectrum at your selected point</h3>
+      <div id="d-local-label" class="text-small" aria-live="polite"></div>
+      <svg id="d-local" role="img" aria-label="Full spectrum of the selected spatial pixel, with separate AGN A and B contributions. The brightness scale stays fixed as the selection moves."></svg>
+      <div class="text-small text-muted">One 0.05″ × 0.05″ spaxel · fixed brightness scale as you move between pixels</div>
+      <div id="d-local-share" class="text-small"></div>
+    </section>
+  </div>
+  <section class="d-channel-control">
+    <label class="form-label" for="d-channel">Select IFU wavelength channel <output id="d-channel-value"></output></label>
+    <input id="d-channel" class="form-range" type="range" min="0" max="120" step="1" value="60">
+  </section>
+  <div class="d-map-grid">
+    <section><h3>AGN A contribution</h3><div id="d-a-fraction" class="text-small"></div><svg id="d-map-a" role="img" aria-label="Known model contribution of AGN A to the selected two-dimensional IFU image."></svg></section>
+    <section><h3>AGN B contribution</h3><div id="d-b-fraction" class="text-small"></div><svg id="d-map-b" role="img" aria-label="Known model contribution of AGN B to the selected two-dimensional IFU image."></svg></section>
+  </div>
+  <div class="text-small text-muted d-note">The two component maps share a brightness scale for the selected channel. A and B are known simulation inputs. ＋ light centroid · outlined square: your selected spaxel · dotted circle: PSF FWHM</div>
+  <div class="d-lower">
+    <section><h3>Spatial–spectral signature</h3><div class="text-small text-muted">Sky x versus velocity · only y summed</div><svg id="d-pv" role="img" aria-label="Spatial-spectral heatmap from the combined IFU cube, with the light centroid traced across velocity."></svg></section>
+    <section><h3>Whole-source spectrum for comparison</h3><div class="text-small text-muted">Sum over all spatial pixels</div><svg id="d-spectrum" role="img" aria-label="Spatially integrated AGN A, B and combined spectra, for comparison with the selected spaxel spectrum above."></svg></section>
+  </div>
+  <div id="d-status" class="text-small" aria-live="polite"></div>
+</div>
+</main><script src="app.js"></script></body></html>

@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dual AGN — Interactive IFU Viewer</title>
+<style>
+
+:root {color-scheme:light dark;--font-size-base:14px;--background:light-dark(#ffffff,#18191b);--foreground:light-dark(#202124,#f2f3f5);--muted-foreground:light-dark(#5d626c,#aeb5bf);--border:light-dark(#d9dde3,#464b53);--viz-series-1:light-dark(#156ac1,#72b6ff);--viz-series-2:light-dark(#bc4f00,#ffad69);--input:var(--background);}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:var(--background);color:var(--foreground);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:var(--font-size-base);line-height:1.45}main{max-width:1120px;margin:auto}h2,h3,p{margin:0}h2{font-size:1.45rem;font-weight:500}h3{font-size:1rem;font-weight:500}.text-small{font-size:12px}.text-muted{color:var(--muted-foreground)}.form-label{display:block;min-width:0}.form-range{display:block;width:100%;accent-color:var(--viz-series-1);margin:8px 0 0}.form-select,.form-control{display:block;background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font:inherit;max-width:100%;margin-top:5px}.form-select{width:100%}.form-control{width:130px}.viz-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.cursor-interaction{cursor:crosshair}output{font-weight:500;margin-left:4px}svg{font-family:inherit}svg .text-small{font-size:12px}@media(max-width:650px){body{padding:14px}.form-select,.form-control{font-size:16px}}
+
+#dual-ifu {color:var(--foreground);}
+#dual-ifu .d-note {margin:calc(var(--font-size-base)*.4) 0 calc(var(--font-size-base)*1);}
+#dual-ifu>.d-note:first-of-type {padding-right:90px;}
+#dual-ifu .d-parameters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--font-size-base)*1.5);margin:calc(var(--font-size-base)*.8) 0;}
+#dual-ifu output {font-variant-numeric:tabular-nums;}
+#dual-ifu .d-key {display:flex;flex-wrap:wrap;gap:calc(var(--font-size-base)*1.2);margin-bottom:calc(var(--font-size-base)*1);}
+#dual-ifu .d-key span {display:flex;align-items:center;gap:calc(var(--font-size-base)*.4);}
+#dual-ifu .d-key i {display:inline-block;width:20px;height:3px;}
+#dual-ifu .d-a {background:var(--viz-series-1);}
+#dual-ifu .d-b {background:repeating-linear-gradient(to right,var(--viz-series-2) 0 5px,transparent 5px 8px);}
+#dual-ifu .d-sum {background:var(--foreground);}
+#dual-ifu svg {display:block;width:100%;overflow:visible;}
+#dual-ifu #d-spectrum {height:210px;}
+#dual-ifu h3 {margin-bottom:calc(var(--font-size-base)*.3);}
+#dual-ifu section {min-width:0;}
+#dual-ifu .d-map-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--font-size-base)*1.3);margin-top:calc(var(--font-size-base)*1);}
+#dual-ifu .d-map-grid svg {height:235px;}
+#dual-ifu .d-lower {display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--font-size-base)*1.5);margin-bottom:calc(var(--font-size-base)*.7);}
+#dual-ifu .d-lower svg {height:220px;}
+#dual-ifu .d-main {display:grid;grid-template-columns:1fr 1.4fr;gap:calc(var(--font-size-base)*1.5);margin-bottom:calc(var(--font-size-base)*1);align-items:start;}
+#dual-ifu #d-map-sum,#dual-ifu #d-local {height:330px;}
+#dual-ifu .d-channel-control {margin-top:calc(var(--font-size-base)*1);}
+#dual-ifu svg text {fill:var(--foreground);}
+@media(max-width:650px){#dual-ifu .d-parameters,#dual-ifu .d-lower,#dual-ifu .d-main {grid-template-columns:1fr;}#dual-ifu .d-map-grid{grid-template-columns:1fr;}#dual-ifu .d-map-grid svg{height:245px;}}
+
+</style></head>
+<body><main>
+<div id="dual-ifu">
+  <h2>Click the IFU image → read that pixel’s spectrum</h2>
+  <div class="text-small text-muted d-note">Idealized, noise-free Hα model at z = 5 · Gaussian PSF FWHM 0.20″ · R = 2700 · 0.05″ reconstructed sampling · central 1.25″ crop</div>
+  <div class="viz-controls">
+    <label class="form-label">Spectral configuration<select id="d-preset" class="form-select"><option value="ideal">Idealized dual AGN — separated in velocity</option><option value="ubler">Übler-like — broad A + narrower B</option><option value="same">Identical-profile starting point</option></select></label>
+    <div id="d-widths" class="text-small"></div>
+  </div>
+  <div class="d-parameters">
+    <label class="form-label">Sky separation <output id="d-sep-value"></output><input id="d-sep" class="form-range" type="range" min="0" max="0.35" step="0.005" value="0.12"></label>
+    <label class="form-label">Velocity offset B − A <output id="d-dv-value"></output><input id="d-dv" class="form-range" type="range" min="0" max="1800" step="2" value="1200"></label>
+    <label class="form-label">Integrated line flux B / A <output id="d-ratio-value"></output><input id="d-ratio" class="form-range" type="range" min="0.05" max="2" step="0.005" value="0.7"></label>
+  </div>
+  <div class="d-key text-small"><span><i class="d-a"></i>AGN A · solid</span><span><i class="d-b"></i>AGN B · dashed</span><span><i class="d-sum"></i>A + B · what the instrument receives</span></div>
+  <div class="d-main">
+    <section>
+      <h3>Select a point on the sky</h3>
+      <label class="form-label">Image<select id="d-image" class="form-select"><option value="integrated">Full Hα line image</option><option value="channel">Selected wavelength channel</option></select></label>
+      <svg id="d-map-sum" class="cursor-interaction" role="img" aria-label="Interactive IFU sky image. Click any spatial pixel to plot its spectrum beside the image."></svg>
+      <div class="viz-controls">
+        <label class="form-label">Selected x (arcsec)<input id="d-x" class="form-control" type="number" min="-0.6" max="0.6" step="0.05" value="-0.05"></label>
+        <label class="form-label">Selected y (arcsec)<input id="d-y" class="form-control" type="number" min="-0.6" max="0.6" step="0.05" value="0"></label>
+      </div>
+    </section>
+    <section>
+      <h3>Spectrum at your selected point</h3>
+      <div id="d-local-label" class="text-small" aria-live="polite"></div>
+      <svg id="d-local" role="img" aria-label="Full spectrum of the selected spatial pixel, with separate AGN A and B contributions. The brightness scale stays fixed as the selection moves."></svg>
+      <div class="text-small text-muted">One 0.05″ × 0.05″ spaxel · fixed brightness scale as you move between pixels</div>
+      <div id="d-local-share" class="text-small"></div>
+    </section>
+  </div>
+  <section class="d-channel-control">
+    <label class="form-label" for="d-channel">Select IFU wavelength channel <output id="d-channel-value"></output></label>
+    <input id="d-channel" class="form-range" type="range" min="0" max="120" step="1" value="60">
+  </section>
+  <div class="d-map-grid">
+    <section><h3>AGN A contribution</h3><div id="d-a-fraction" class="text-small"></div><svg id="d-map-a" role="img" aria-label="Known model contribution of AGN A to the selected two-dimensional IFU image."></svg></section>
+    <section><h3>AGN B contribution</h3><div id="d-b-fraction" class="text-small"></div><svg id="d-map-b" role="img" aria-label="Known model contribution of AGN B to the selected two-dimensional IFU image."></svg></section>
+  </div>
+  <div class="text-small text-muted d-note">The two component maps share a brightness scale for the selected channel. A and B are known simulation inputs. ＋ light centroid · outlined square: your selected spaxel · dotted circle: PSF FWHM</div>
+  <div class="d-lower">
+    <section><h3>Spatial–spectral signature</h3><div class="text-small text-muted">Sky x versus velocity · only y summed</div><svg id="d-pv" role="img" aria-label="Spatial-spectral heatmap from the combined IFU cube, with the light centroid traced across velocity."></svg></section>
+    <section><h3>Whole-source spectrum for comparison</h3><div class="text-small text-muted">Sum over all spatial pixels</div><svg id="d-spectrum" role="img" aria-label="Spatially integrated AGN A, B and combined spectra, for comparison with the selected spaxel spectrum above."></svg></section>
+  </div>
+  <div id="d-status" class="text-small" aria-live="polite"></div>
+</div>
+</main><script>
+(() => {
+  const root=document.getElementById('dual-ifu'),el=id=>root.querySelector('#d-'+id);
+  const state={preset:'ideal',sep:.13,dv:1444,ratio:.91,channel:61,ix:12,iy:12,imageMode:'integrated'};
+  const n=25,nv=121,step=.05,extent=.625,coord=i=>(i-12)*step,vel=Array.from({length:nv},(_,k)=>-3000+50*k);
+  const A='var(--viz-series-1)',B='var(--viz-series-2)',F='var(--foreground)';
+  const gauss=(x,s)=>Math.exp(-.5*(x/s)**2),sum=a=>a.reduce((s,v)=>s+v,0),norm=a=>{const s=sum(a);return Float64Array.from(a,x=>x/s);};
+  let model;
+  function build(){
+    const broad=state.preset==='ubler',same=state.preset==='same',wa=broad?2920:900,wb=broad?430:(same?900:700);
+    const ma=broad?110:-state.dv/2,mb=broad?110+state.dv:state.dv/2;
+    const sa=Math.hypot(wa,299792.458/2700)/2.35482,sb=Math.hypot(wb,299792.458/2700)/2.35482;
+    const fa=norm(vel.map(v=>gauss(v-ma,sa))),fb=Float64Array.from(norm(vel.map(v=>gauss(v-mb,sb))),x=>x*state.ratio);
+    const dx=state.sep*Math.cos(Math.PI/7)/2,dy=state.sep*Math.sin(Math.PI/7)/2;
+    const ps=.2/2.35482;
+    const pa=norm(Array.from({length:n*n},(_,p)=>gauss(coord(p%n)+dx,ps)*gauss(coord(Math.floor(p/n))+dy,ps)));
+    const pb=norm(Array.from({length:n*n},(_,p)=>gauss(coord(p%n)-dx,ps)*gauss(coord(Math.floor(p/n))-dy,ps)));
+    const cube=vel.map((v,k)=>Float64Array.from(pa,(a,p)=>fa[k]*a+fb[k]*pb[p]));
+    const pv=cube.map(m=>Float64Array.from({length:n},(_,ix)=>{let f=0;for(let iy=0;iy<n;iy++)f+=m[iy*n+ix];return f;}));
+    const centroids=cube.map(m=>centroid(m));
+    const localPeak=Math.max(...cube.map(m=>Math.max(...m)))*1.06;
+    const integrated=Float64Array.from(pa,(a,p)=>a+state.ratio*pb[p]);
+    model={wa,wb,ma,mb,fa,fb,pa,pb,cube,pv,centroids,dx,dy,localPeak,integrated};
+  }
+  function centroid(m){let s=0,x=0,y=0;for(let p=0;p<m.length;p++){s+=m[p];x+=coord(p%n)*m[p];y+=coord(Math.floor(p/n))*m[p];}return{x:x/s,y:y/s};}
+  const line=(x1,y1,x2,y2,color='var(--border)',attrs='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" ${attrs}/>`;
+  const text=(x,y,s,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}" class="text-small">${s}</text>`;
+  function plotSpectrum(target,a,b,h,fixedPeak){
+    const w=Math.max(280,target.clientWidth),l=43,r=w-14,t=12,base=h-43,peak=fixedPeak||Math.max(...a.map((v,k)=>v+b[k]))*1.06;
+    const x=k=>l+k/(nv-1)*(r-l),y=v=>base-v/peak*(base-t);
+    const path=arr=>Array.from(arr,(v,k)=>(k?'L':'M')+x(k).toFixed(2)+','+y(v).toFixed(2)).join(' ');
+    const total=Float64Array.from(a,(v,k)=>v+b[k]);
+    let s=`<title>AGN A, AGN B and their sum, all on the same flux scale</title><rect x="${x(state.channel)-(r-l)/(nv-1)/2}" y="${t}" width="${(r-l)/(nv-1)}" height="${base-t}" fill="${F}" opacity=".12"/>`;
+    s+=`<path d="${path(total)}" fill="none" stroke="${F}" stroke-width="1.5"/><path d="${path(a)}" fill="none" stroke="${A}" stroke-width="2.5"/><path d="${path(b)}" fill="none" stroke="${B}" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+    s+=line(x(state.channel),t,x(state.channel),base,F,'stroke-dasharray="3 3"')+line(l,base,r,base)+line(l,t,l,base);
+    [-3000,0,3000].forEach(v=>{s+=text(l+(v+3000)/6000*(r-l),base+17,String(v));});
+    s+=text((l+r)/2,h-3,'Velocity (km/s)')+`<text transform="translate(13 ${(t+base)/2}) rotate(-90)" text-anchor="middle" class="text-small">Flux / channel (a.u.)</text>`;
+    target.setAttribute('viewBox',`0 0 ${w} ${h}`);target.innerHTML=s;
+  }
+  function map(target,image,peak,color,type){
+    const w=Math.max(280,target.clientWidth),h=type==='sum'?330:(w<350?235:245),size=Math.min(w-66,h-47),l=(w-size)/2+12,t=10;
+    const x=v=>l+(v+extent)/(2*extent)*size,y=v=>t+size-(v+extent)/(2*extent)*size;
+    let s='<title>Two-dimensional spatial contribution at the selected IFU wavelength</title>';
+    for(let p=0;p<image.length;p++){const ix=p%n,iy=Math.floor(p/n);s+=`<rect x="${l+ix/n*size}" y="${t+(n-1-iy)/n*size}" width="${size/n+.1}" height="${size/n+.1}" fill="${color}" opacity="${(image[p]/peak)**.55}"/>`;}
+    const c=centroid(image),cx=x(c.x),cy=y(c.y);
+    s+=line(cx-6,cy,cx+6,cy,F,'stroke-width="2"')+line(cx,cy-6,cx,cy+6,F,'stroke-width="2"');
+    s+=`<circle cx="${l+size-25}" cy="${t+24}" r="${.1/(2*extent)*size}" fill="none" stroke="${F}" stroke-dasharray="2 3" opacity=".6"/>`;
+    if(type==='sum'){
+      const sx=l+state.ix/n*size,sy=t+(n-1-state.iy)/n*size,cell=size/n;
+      s+=`<rect x="${sx-1}" y="${sy-1}" width="${cell+2}" height="${cell+2}" fill="none" stroke="var(--background)" stroke-width="5"/><rect x="${sx-1}" y="${sy-1}" width="${cell+2}" height="${cell+2}" fill="none" stroke="${B}" stroke-width="2.5"/>`;
+    }
+    s+=line(l,t+size,l+size,t+size)+line(l,t,l,t+size);
+    [-.5,0,.5].forEach(v=>{s+=text(x(v),t+size+16,String(v));s+=text(l-7,y(v)+4,String(v),'end');});
+    s+=text(l+size/2,t+size+34,'Sky x (arcsec)')+`<text transform="translate(${l-34} ${t+size/2}) rotate(-90)" text-anchor="middle" class="text-small">Sky y (arcsec)</text>`;
+    target.setAttribute('viewBox',`0 0 ${w} ${h}`);target.innerHTML=s;
+    if(type==='sum')target.onclick=e=>{const r=target.getBoundingClientRect(),px=(e.clientX-r.left)*w/r.width,py=(e.clientY-r.top)*h/r.height;if(px<l||px>l+size||py<t||py>t+size)return;state.ix=Math.min(n-1,Math.floor((px-l)/size*n));state.iy=n-1-Math.min(n-1,Math.floor((py-t)/size*n));render();save();};
+  }
+  function drawPV(){
+    const target=el('pv'),w=Math.max(280,target.clientWidth),h=220,l=43,r=w-13,t=10,b=h-43,peak=Math.max(...model.pv.flatMap(a=>Array.from(a)));
+    const x=k=>l+(k+.5)/nv*(r-l),y=v=>b-(v+extent)/(2*extent)*(b-t);
+    let s='<title>Combined IFU cube projected into sky x and velocity, with centroid curve</title>';
+    for(let k=0;k<nv;k++)for(let i=0;i<n;i++)s+=`<rect x="${l+k/nv*(r-l)}" y="${b-(i+1)/n*(b-t)}" width="${(r-l)/nv+.1}" height="${(b-t)/n+.1}" fill="${F}" opacity="${(model.pv[k][i]/peak)**.55}"/>`;
+    s+=`<path d="${model.centroids.map((c,k)=>(k?'L':'M')+x(k)+','+y(c.x)).join(' ')}" fill="none" stroke="${B}" stroke-width="2"/>`;
+    s+=line(x(state.channel),t,x(state.channel),b,F,'stroke-dasharray="3 3"')+line(l,b,r,b)+line(l,t,l,b);
+    [-3000,0,3000].forEach(v=>{s+=text(l+(v+3000)/6000*(r-l),b+17,String(v));});
+    [-.5,0,.5].forEach(v=>{s+=text(l-7,y(v)+4,String(v),'end');});
+    s+=text((l+r)/2,h-3,'Velocity (km/s)')+`<text transform="translate(12 ${(t+b)/2}) rotate(-90)" text-anchor="middle" class="text-small">Sky x (arcsec)</text>`;
+    target.setAttribute('viewBox',`0 0 ${w} ${h}`);target.innerHTML=s;
+  }
+  function render(){
+    const k=state.channel,a=model.fa[k],b=model.fb[k],af=a/(a+b),v=vel[k];
+    el('sep-value').textContent=state.sep.toFixed(3)+'″';el('dv-value').textContent=Math.round(state.dv)+' km/s';el('ratio-value').textContent=state.ratio.toFixed(3);
+    el('widths').textContent=`Intrinsic FWHM: A ${model.wa} km/s · B ${model.wb} km/s; both convolved with the instrumental line spread.`;
+    el('channel-value').textContent=`${v>0?'+':''}${v} km/s · λ ≈ ${(0.65628*6*(1+v/299792.458)).toFixed(4)} μm`;
+    el('a-fraction').textContent=`${(af*100).toFixed(1)}% of light in this channel`;
+    el('b-fraction').textContent=`${((1-af)*100).toFixed(1)}% of light in this channel`;
+    const ia=Float64Array.from(model.pa,p=>p*a),ib=Float64Array.from(model.pb,p=>p*b),combined=model.cube[k],peak=Math.max(...combined);
+    map(el('map-a'),ia,peak,A,'a');map(el('map-b'),ib,peak,B,'b');
+    const sky=state.imageMode==='integrated'?model.integrated:combined;
+    map(el('map-sum'),sky,Math.max(...sky),F,'sum');
+    plotSpectrum(el('spectrum'),model.fa,model.fb,220);
+    const p=state.iy*n+state.ix;
+    plotSpectrum(el('local'),Float64Array.from(model.fa,f=>f*model.pa[p]),Float64Array.from(model.fb,f=>f*model.pb[p]),330,model.localPeak);
+    el('local-label').textContent=`x = ${coord(state.ix).toFixed(2)}″, y = ${coord(state.iy).toFixed(2)}″`;
+    const localA=model.pa[p],localB=state.ratio*model.pb[p];
+    el('local-share').textContent=`Total Hα flux in this spaxel: A ${(100*localA/(localA+localB)).toFixed(1)}% · B ${(100*localB/(localA+localB)).toFixed(1)}%`;
+    el('x').value=coord(state.ix).toFixed(2);el('y').value=coord(state.iy).toFixed(2);el('image').value=state.imageMode;
+    drawPV();
+    const c=model.centroids[k];
+    el('status').textContent=`Selected-channel centroid (${(c.x*1000).toFixed(1)}, ${(c.y*1000).toFixed(1)}) mas. `+(state.sep===0?'The sources coincide spatially: spectral differences alone do not provide a spatial separation.':state.preset==='same'&&state.dv===0?'The A/B mixture is constant with wavelength, so this centroid test carries no separation information.':'As the A/B flux mixture changes with wavelength, the combined centroid moves between the source positions.');
+  }
+  function setControls(){el('preset').value=state.preset;['sep','dv','ratio','channel'].forEach(k=>el(k).value=state[k]);}
+  function update(){build();render();}
+  function save(){try{localStorage.setItem('dual-agn-ifu-state',JSON.stringify({modelContent:{dualIFU:{...state}}}));}catch{ /* The viewer also works when browser storage is unavailable. */ }}
+  function restore(s){const q=s?.modelContent?.dualIFU;if(q){if(['ideal','ubler','same'].includes(q.preset))state.preset=q.preset;if(['integrated','channel'].includes(q.imageMode))state.imageMode=q.imageMode;for(const [k,lo,hi] of [['sep',0,.35],['dv',0,1800],['ratio',.05,2],['channel',0,120],['ix',0,24],['iy',0,24]])if(Number.isFinite(q[k])&&q[k]>=lo&&q[k]<=hi)state[k]=['channel','ix','iy'].includes(k)?Math.round(q[k]):q[k];}setControls();update();}
+  el('image').addEventListener('change',()=>{state.imageMode=el('image').value;render();save();});
+  for(const [axis,key] of [['x','ix'],['y','iy']])el(axis).addEventListener('change',()=>{const value=Number(el(axis).value);if(Number.isFinite(value)){state[key]=Math.min(24,Math.max(0,Math.round(value/.05)+12));render();save();}});
+  el('preset').addEventListener('change',()=>{state.preset=el('preset').value;if(state.preset==='ubler')Object.assign(state,{sep:.03,dv:118,ratio:1.03/4.80,channel:64});else if(state.preset==='same')Object.assign(state,{sep:.12,dv:0,ratio:.7,channel:60});else Object.assign(state,{sep:.12,dv:1200,ratio:.7,channel:60});setControls();update();save();});
+  ['sep','dv','ratio'].forEach(k=>{el(k).addEventListener('input',()=>{state[k]=Number(el(k).value);update();});el(k).addEventListener('change',save);});
+  el('channel').addEventListener('input',()=>{state.channel=Number(el('channel').value);render();});el('channel').addEventListener('change',save);
+  
+  let saved;try{saved=JSON.parse(localStorage.getItem('dual-agn-ifu-state'));}catch{}
+  restore(saved);new ResizeObserver(render).observe(root);
+})();
+</script></body></html>
